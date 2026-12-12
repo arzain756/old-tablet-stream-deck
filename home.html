@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>TabletPad</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; font-family:sans-serif;
+    background:#05080f; color:#cfe3ff; -webkit-user-select:none; user-select:none; }
+  body { background: -webkit-radial-gradient(50% 0%, circle, #0d2a52 0%, #05080f 70%);
+         background: radial-gradient(circle at 50% 0%, #0d2a52 0%, #05080f 70%); }
+  h1 { margin:0; padding-top:6%; text-align:center; font-size:26px; letter-spacing:6px;
+    font-weight:normal; color:#7fb8ff; text-shadow:0 0 12px rgba(60,150,255,0.6); }
+  .sub { text-align:center; font-size:13px; color:#5a7aa5; margin-top:6px; letter-spacing:2px; }
+  #tiles { position:absolute; left:0; right:0; top:26%; text-align:center; }
+  .tile { display:inline-block; vertical-align:top; width:210px; height:180px; margin:10px;
+    border:2px solid #1f5fae; border-radius:18px; background:rgba(15,40,80,0.55);
+    box-shadow:0 0 18px rgba(40,130,255,0.35), inset 0 0 22px rgba(40,130,255,0.15); }
+  .tile:active, .tile.press { background:rgba(40,110,220,0.55); }
+  .icon { font-size:64px; line-height:110px; color:#8cc4ff; }
+  .name { font-size:20px; letter-spacing:2px; color:#e6f1ff; }
+  #full { position:absolute; right:10px; top:10px; height:32px; line-height:32px; padding:0 14px;
+    border-radius:16px; font-size:12px; letter-spacing:2px; color:#dce9ff;
+    background:rgba(255,255,255,0.07); border:1px solid rgba(127,184,255,0.35); }
+  #frame { position:fixed; left:0; top:0; width:100%; height:100%; border:0; display:none; background:#000; z-index:10; }
+  .desc { font-size:12px; color:#6f92c0; margin-top:6px; }
+</style>
+</head>
+<body>
+  <div id="full">FULL</div>
+  <h1>TABLETPAD</h1>
+  <div class="sub">CHOOSE A MODE</div>
+  <div id="tiles">
+    <div class="tile" data-go="/pad">
+      <div class="icon">&#9998;</div>
+      <div class="name">DRAWING TABLET</div>
+      <div class="desc">Draw, hover, trackpad &amp; shortcuts</div>
+    </div>
+    <div class="tile" data-go="/deck">
+      <div class="icon">&#9638;</div>
+      <div class="name">STREAM DECK</div>
+      <div class="desc">Macro keys, dials &amp; app launchers</div>
+    </div>
+    <div class="tile" data-go="/vitals">
+      <div class="icon">&#9201;</div>
+      <div class="name">PC VITALS</div>
+      <div class="desc">CPU, GPU, RAM &amp; temperatures</div>
+    </div>
+  </div>
+<iframe id="frame" allowfullscreen></iframe>
+<script>
+(function () {
+  var tiles = document.querySelectorAll('.tile');
+  for (var i = 0; i < tiles.length; i++) {
+    (function (t) {
+      var go = function () { openMode(t.getAttribute('data-go')); };
+      t.addEventListener('touchstart', function () { t.className = 'tile press'; }, false);
+      t.addEventListener('touchend', function (e) { e.preventDefault(); t.className = 'tile'; go(); }, false);
+      t.addEventListener('click', go, false);
+    })(tiles[i]);
+  }
+  var frame = document.getElementById('frame');
+  // Modes open inside this page so full screen is not lost when switching.
+  function openMode(url) {
+    frame.src = url; frame.style.display = 'block';
+  }
+  window.showHome = function () {
+    frame.style.display = 'none'; frame.src = 'about:blank';
+  };
+  var full = document.getElementById('full');
+  function toggleFull() {
+    var d = document, el = d.documentElement;
+    var isFull = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    if (isFull) { var ex = d.exitFullscreen || d.webkitExitFullscreen || d.webkitCancelFullScreen; if (ex) ex.call(d); }
+    else { var req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen; if (req) req.call(el); }
+  }
+  full.addEventListener('touchend', function (e) { e.preventDefault(); toggleFull(); }, false);
+  full.addEventListener('click', toggleFull, false);
+  function onFs() {
+    var d = document, f = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    full.innerHTML = f ? 'EXIT FULL' : 'FULL';
+  }
+  document.addEventListener('fullscreenchange', onFs, false);
+  document.addEventListener('webkitfullscreenchange', onFs, false);
+})();
+</script>
+</body>
+</html>

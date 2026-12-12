@@ -1,0 +1,286 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<meta name="mobile-web-app-capable" content="yes">
+<title>TabletPad</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#1b1d21;
+    font-family: sans-serif; color:#ddd; -webkit-user-select:none; user-select:none; }
+  #bar { position:absolute; left:0; top:0; background:#25282d; overflow-y:auto;
+    -webkit-overflow-scrolling:touch; padding-bottom:4px; }
+  .land #bar { bottom:0; width:186px; border-right:1px solid #333; }
+  .port #bar { right:0; border-bottom:1px solid #333; }
+  .btn { display:inline-block; vertical-align:top; width:56px; height:38px; line-height:38px;
+    margin:4px 0 0 4px; text-align:center; background:#33373e; border-radius:7px;
+    font-size:12px; color:#ddd; overflow:hidden; }
+  .btn.on { background:#3d7ae0; color:#fff; }
+  .btn.wide { width:116px; }
+  .sep { display:block; height:4px; }
+  .port .sep { display:inline-block; width:6px; height:1px; }
+  .label { font-size:11px; color:#888; margin:6px 0 0 6px; }
+  .port .label { display:inline-block; margin-left:10px; }
+  #status { font-size:12px; margin:6px; }
+  .port #status { display:inline-block; }
+  #status.ok { color:#5fd38d; } #status.off { color:#e06c6c; }
+  #msg { position:absolute; left:10px; right:10px; bottom:10px; text-align:center; font-size:14px;
+    color:#ffd479; background:rgba(0,0,0,0.75); padding:8px; border-radius:6px; display:none; z-index:5; }
+  #area { position:absolute; right:0; bottom:0; }
+  #box { position:absolute; border:1px solid #4a5160; background:#202328; }
+  #cv { position:absolute; left:0; top:0; }
+  #hint { position:absolute; left:0; right:0; top:45%; text-align:center; color:#555; font-size:16px; }
+</style>
+</head>
+<body>
+<div id="bar">
+  <div class="btn" id="homebtn">&#8962; Home</div><div class="btn on" data-mode="draw">Draw</div><div class="btn" data-mode="hover">Hover</div><div class="btn" data-mode="pan">Pan</div><div class="btn" data-mode="right">R-Click</div>
+  <span class="sep"></span>
+  <div class="btn" data-key="undo">Undo</div><div class="btn" data-key="redo">Redo</div><div class="btn" id="clearbtn">Clear</div><div class="btn" data-key="esc">Esc</div><div class="btn" data-key="enter">Enter</div>
+  <span class="sep"></span>
+  <div class="btn on" id="relbtn">Trackpad</div><div class="btn" id="speedbtn">Speed 2x</div><div class="btn" id="full">Full</div>
+  <div class="label">Area:</div>
+  <div class="btn" data-key="c1">Corner 1</div><div class="btn" data-key="c2">Corner 2</div><div class="btn" data-key="cfull">Whole</div>
+  <div id="status" class="off">offline</div>
+</div>
+<div id="msg"></div>
+<div id="area">
+  <div id="box"><canvas id="cv"></canvas><div id="hint">Draw here</div></div>
+</div>
+<script>
+(function () {
+  // When opened from the home screen, this page runs inside the home page's frame.
+  // Full screen then belongs to the home page, so it stays on while switching modes.
+  var TOPDOC = document;
+  try { if (window.top !== window && window.top.document) TOPDOC = window.top.document; } catch (e) {}
+  function goHome() {
+    try { if (window.top !== window && window.top.showHome) { window.top.showHome(); return; } } catch (e) {}
+    location.href = '/';
+  }
+  var ws = null, aspect = 16 / 9, mode = 'draw';
+  var area = document.getElementById('area'), box = document.getElementById('box');
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var statusEl = document.getElementById('status'), hint = document.getElementById('hint');
+  var touchId = null, last = null, fadeTimer = null, mouseIsDown = false;
+  var strokes = [], cur = null;
+  var rel = true, speed = 2, startPt = null, startTime = 0, moved = false;
+  try {
+    if (localStorage.getItem('tp_rel') === '0') rel = false;
+    var sp = parseFloat(localStorage.getItem('tp_speed')); if (sp) speed = sp;
+  } catch (e) {}
+
+  var bar = document.getElementById('bar');
+  function layout() {
+    var land = window.innerWidth >= window.innerHeight;
+    document.body.className = land ? 'land' : 'port';
+    if (land) { area.style.left = (bar.offsetWidth + 1) + 'px'; area.style.top = '0px'; }
+    else { area.style.left = '0px'; area.style.top = (bar.offsetHeight + 1) + 'px'; }
+    var W = area.clientWidth, H = area.clientHeight;
+    var w = W, h = W / aspect;
+    if (h > H) { h = H; w = H * aspect; }
+    box.style.width = w + 'px'; box.style.height = h + 'px';
+    box.style.left = ((W - w) / 2) + 'px'; box.style.top = ((H - h) / 2) + 'px';
+    cv.width = Math.round(w); cv.height = Math.round(h);
+    redraw();
+  }
+
+  function seg(a, b) {
+    ctx.strokeStyle = 'rgba(120,170,255,0.9)'; ctx.lineWidth = 2; ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(a[0] * cv.width, a[1] * cv.height);
+    ctx.lineTo(b[0] * cv.width, b[1] * cv.height);
+    ctx.stroke();
+  }
+  function redraw() {
+    ctx.clearRect(0, 0, cv.width, cv.height);
+    for (var i = 0; i < strokes.length; i++)
+      for (var j = 1; j < strokes[i].length; j++) seg(strokes[i][j - 1], strokes[i][j]);
+  }
+
+  function connect() {
+    try { ws = new WebSocket('ws://' + location.host + '/ws'); } catch (e) { setTimeout(connect, 2000); return; }
+    ws.onopen = function () { statusEl.className = 'ok'; statusEl.innerHTML = 'connected'; };
+    ws.onmessage = function (e) {
+      try {
+        var d = JSON.parse(e.data);
+        if (d.aspect) { aspect = d.aspect; strokes = []; layout(); }
+        if (d.msg) showMsg(d.msg);
+      } catch (err) {}
+    };
+    ws.onclose = function () {
+      statusEl.className = 'off'; statusEl.innerHTML = 'offline';
+      setTimeout(connect, 1500);
+    };
+  }
+
+  var msgEl = document.getElementById('msg'), msgTimer = null;
+  function showMsg(t) {
+    msgEl.innerHTML = t; msgEl.style.display = 'block';
+    if (msgTimer) clearTimeout(msgTimer);
+    msgTimer = setTimeout(function () { msgEl.style.display = 'none'; }, 4000);
+  }
+
+  function send(s) { if (ws && ws.readyState === 1) ws.send(s); }
+  function clamp(v) { return v < 0 ? 0 : (v > 1 ? 1 : v); }
+  function f(v) { return v.toFixed(4); }
+
+  function pos(clientX, clientY) {
+    var r = box.getBoundingClientRect();
+    return [clamp((clientX - r.left) / r.width), clamp((clientY - r.top) / r.height)];
+  }
+
+  function trail(a, b) {
+    if (mode !== 'draw' || !cur) return;
+    cur.push(b);
+    seg(a, b);
+  }
+
+  function start(x, y) {
+    if (fadeTimer) { clearTimeout(fadeTimer); fadeTimer = null; }
+    hint.style.display = 'none';
+    var p = pos(x, y);
+    startPt = [x, y]; startTime = new Date().getTime(); moved = false;
+    if (mode === 'draw') { cur = [p]; strokes.push(cur); }
+    if (rel) {
+      if (mode === 'draw') send('D');
+      else if (mode === 'pan') send('P');
+      last = [x, y];
+      return;
+    }
+    send('d,' + f(p[0]) + ',' + f(p[1]) + ',' + mode);
+    last = p;
+  }
+  function move(x, y) {
+    if (startPt && (Math.abs(x - startPt[0]) > 8 || Math.abs(y - startPt[1]) > 8)) moved = true;
+    if (rel) {
+      if (!last) return;
+      var dx = (x - last[0]) * speed, dy = (y - last[1]) * speed;
+      send('r,' + dx.toFixed(2) + ',' + dy.toFixed(2));
+      if (mode === 'draw') trail(pos(last[0], last[1]), pos(x, y));
+      last = [x, y];
+      return;
+    }
+    var p = pos(x, y);
+    send('m,' + f(p[0]) + ',' + f(p[1]));
+    if (last) trail(last, p);
+    last = p;
+  }
+  function end() {
+    var quick = (new Date().getTime() - startTime) < 300 && !moved;
+    if (rel && quick && (mode === 'hover' || mode === 'right')) {
+      send('t,' + (mode === 'right' ? 'right' : 'left'));
+    } else {
+      send('u');
+    }
+    if (cur && cur.length < 2) strokes.pop();   // a tap leaves no mark
+    cur = null; last = null; startPt = null;
+  }
+
+  // Touch (the tablet)
+  area.addEventListener('touchstart', function (e) {
+    e.preventDefault();
+    if (touchId !== null) return;               // ignore extra fingers / palm
+    var t = e.changedTouches[0]; touchId = t.identifier; start(t.clientX, t.clientY);
+  }, false);
+  area.addEventListener('touchmove', function (e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      var t = e.changedTouches[i];
+      if (t.identifier === touchId) move(t.clientX, t.clientY);
+    }
+  }, false);
+  function touchEnd(e) {
+    e.preventDefault();
+    for (var i = 0; i < e.changedTouches.length; i++) {
+      if (e.changedTouches[i].identifier === touchId) { touchId = null; end(); }
+    }
+  }
+  area.addEventListener('touchend', touchEnd, false);
+  area.addEventListener('touchcancel', touchEnd, false);
+
+  // Mouse (so it can be tested from another computer's browser too)
+  area.addEventListener('mousedown', function (e) { mouseIsDown = true; start(e.clientX, e.clientY); }, false);
+  window.addEventListener('mousemove', function (e) { if (mouseIsDown) move(e.clientX, e.clientY); }, false);
+  window.addEventListener('mouseup', function () { if (mouseIsDown) { mouseIsDown = false; end(); } }, false);
+
+  // Buttons
+  var btns = document.querySelectorAll('.btn');
+  function tap(el, fn) {
+    var sy = 0, sx = 0, ok = false;
+    el.addEventListener('touchstart', function (e) {
+      var t = e.changedTouches[0]; sx = t.clientX; sy = t.clientY; ok = true;
+    }, false);
+    el.addEventListener('touchmove', function (e) {
+      var t = e.changedTouches[0];
+      if (Math.abs(t.clientX - sx) > 10 || Math.abs(t.clientY - sy) > 10) ok = false;
+    }, false);
+    el.addEventListener('touchend', function (e) {
+      if (ok) { e.preventDefault(); fn(); }
+      ok = false;
+    }, false);
+    el.addEventListener('mousedown', function (e) { e.preventDefault(); fn(); }, false);
+  }
+  for (var i = 0; i < btns.length; i++) {
+    (function (b) {
+      var m = b.getAttribute('data-mode'), k = b.getAttribute('data-key');
+      if (m) tap(b, function () {
+        mode = m;
+        for (var j = 0; j < btns.length; j++) if (btns[j].getAttribute('data-mode')) btns[j].className = 'btn';
+        b.className = 'btn on';
+      });
+      if (k) tap(b, function () {
+        if (k === 'c1' || k === 'c2' || k === 'cfull') send(k); else send('k,' + k);
+        if (k === 'undo' && strokes.length) { strokes.pop(); redraw(); }
+        b.className = 'btn on'; setTimeout(function () { b.className = 'btn'; }, 150);
+      });
+    })(btns[i]);
+  }
+  var relBtn = document.getElementById('relbtn'), speedBtn = document.getElementById('speedbtn');
+  function showRel() {
+    relBtn.className = rel ? 'btn on' : 'btn';
+    relBtn.innerHTML = rel ? 'Trackpad' : 'Screen';
+    speedBtn.innerHTML = 'Speed ' + speed + 'x';
+    speedBtn.style.display = rel ? 'inline-block' : 'none';
+  }
+  tap(relBtn, function () {
+    rel = !rel; try { localStorage.setItem('tp_rel', rel ? '1' : '0'); } catch (e) {}
+    showRel();
+  });
+  tap(speedBtn, function () {
+    speed = speed >= 4 ? 1 : speed + 1; try { localStorage.setItem('tp_speed', String(speed)); } catch (e) {}
+    showRel();
+  });
+  showRel();
+  tap(document.getElementById('clearbtn'), function () { strokes = []; redraw(); });
+  tap(document.getElementById('homebtn'), goHome);
+
+  tap(document.getElementById('full'), function () {
+    var d = TOPDOC, el = d.documentElement;
+    var isFull = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    if (isFull) {
+      var ex = d.exitFullscreen || d.webkitExitFullscreen || d.webkitCancelFullScreen;
+      if (ex) ex.call(d);
+    } else {
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen;
+      if (req) req.call(el);
+    }
+  });
+
+
+  var fullBtn = document.getElementById('full');
+  function onFs() {
+    var d = TOPDOC, f = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    fullBtn.innerHTML = f ? 'Exit' : 'Full';
+    setTimeout(layout, 200);
+  }
+  TOPDOC.addEventListener('fullscreenchange', onFs, false);
+  TOPDOC.addEventListener('webkitfullscreenchange', onFs, false);
+  setTimeout(function () { var d = TOPDOC; var f = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen; if (f) onFs(); }, 50);
+  window.addEventListener('resize', function () { setTimeout(layout, 150); }, false);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 300); }, false);
+  layout();
+  connect();
+})();
+</script>
+</body>
+</html>

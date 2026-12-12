@@ -1,0 +1,540 @@
+<!DOCTYPE html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<title>PC Vitals</title>
+<style>
+  html, body { margin:0; padding:0; height:100%; overflow:hidden; background:#03060c;
+    font-family:sans-serif; color:#cfe3ff; -webkit-user-select:none; user-select:none; }
+  #top { position:absolute; left:0; right:0; top:0; height:40px; line-height:40px; white-space:nowrap; }
+  .b { display:inline-block; vertical-align:top; margin:5px 0 0 6px; height:30px; line-height:30px;
+    padding:0 11px; border-radius:15px; font-size:11px; letter-spacing:1px;
+    background:rgba(255,255,255,0.07); border:1px solid rgba(255,255,255,0.15); color:#dce9ff; }
+  #title { position:absolute; left:0; right:0; top:0; text-align:center; font-size:13px;
+    letter-spacing:5px; color:#9cc8ff; pointer-events:none; }
+  #right { position:absolute; right:6px; top:0; }
+  #badge { display:none; }
+  #cv { position:absolute; left:0; top:40px; }
+  .port #title { display:none; }
+</style>
+</head>
+<body>
+<div id="top">
+  <div class="b" id="home">&#8962;</div><div class="b" id="full">FULL</div><div class="b" id="badge"></div>
+  <div id="title">PC VITALS</div>
+  <div id="right"><div class="b" id="stylebtn">STYLE</div><div class="b" id="colorbtn">COLOR</div></div>
+</div>
+<canvas id="cv"></canvas>
+<script>
+(function () {
+  // When opened from the home screen, this page runs inside the home page's frame.
+  // Full screen then belongs to the home page, so it stays on while switching modes.
+  var TOPDOC = document;
+  try { if (window.top !== window && window.top.document) TOPDOC = window.top.document; } catch (e) {}
+  function goHome() {
+    try { if (window.top !== window && window.top.showHome) { window.top.showHome(); return; } } catch (e) {}
+    location.href = '/';
+  }
+  var cv = document.getElementById('cv'), ctx = cv.getContext('2d');
+  var styleBtn = document.getElementById('stylebtn'), colorBtn = document.getElementById('colorbtn');
+  var badge = document.getElementById('badge'), titleEl = document.getElementById('title');
+  var dpr = window.devicePixelRatio || 1, W = 0, H = 0, PORT = false;
+  var stats = null, lastOk = 0, t0 = Date.now();
+  var STYLES = ['speedo', 'digital', 'build'];
+  var STYLE_NAMES = { speedo: 'SPEEDO', digital: 'DIGITAL', build: 'BUILD' };
+  var COLORS = ['mode', 'blue', 'yellow', 'red', 'green', 'purple'];
+  var style = 'speedo', colorMode = 'mode';
+  try {
+    style = localStorage.getItem('vitals_style') || 'speedo';
+    colorMode = localStorage.getItem('vitals_color') || 'mode';
+  } catch (e) {}
+  if (STYLES.indexOf(style) < 0) style = 'speedo';
+  if (COLORS.indexOf(colorMode) < 0) colorMode = 'mode';
+  var raf = window.requestAnimationFrame || window.webkitRequestAnimationFrame ||
+            function (f) { return setTimeout(f, 33); };
+
+  var shown = { cpu: 0, gpu: 0, ram: 0, vram: 0, ctemp: 0, gtemp: 0 };
+  var target = { cpu: 0, gpu: 0, ram: 0, vram: 0, ctemp: 0, gtemp: 0 };
+  var hist = { cpu: [], gpu: [], ram: [], vram: [] };
+
+  // ---------------------------------------------------------------- colours
+  var PALETTE = {
+    blue: [40, 150, 255], yellow: [255, 200, 40], red: [255, 45, 45],
+    green: [40, 230, 140], purple: [170, 90, 255]
+  };
+  var MODE_COLOR = { quiet: 'blue', auto: 'yellow', turbo: 'red' };
+  var col = PALETTE.blue.slice(), colTarget = PALETTE.blue.slice();
+  function mix(a, b, t) { return [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t]; }
+  function rgba(c, a) { return 'rgba(' + Math.round(c[0]) + ',' + Math.round(c[1]) + ',' + Math.round(c[2]) + ',' + a + ')'; }
+  function ramp(v, lo, hi) { if (v === null || v === undefined) return 0; return Math.max(0, Math.min(1, (v - lo) / (hi - lo))); }
+  function tempRGB(f) { return f < 0.5 ? mix(PALETTE.blue, [255, 160, 40], f * 2) : mix([255, 160, 40], PALETTE.red, (f - 0.5) * 2); }
+  function has(v) { return v !== null && v !== undefined; }
+
+  // ---------------------------------------------------------------- layout
+  var gauges = [];
+  function layout() {
+    W = window.innerWidth; H = window.innerHeight - 40; PORT = H > W;
+    document.body.className = PORT ? 'port' : 'land';
+    cv.width = Math.round(W * dpr); cv.height = Math.round(H * dpr);
+    cv.style.width = W + 'px'; cv.style.height = H + 'px';
+    var h = H - 54;
+    gauges = [];
+    if (!PORT) {
+      var big = Math.min(h * 0.92, W * 0.38) / 2, small = Math.min(h * 0.44, W * 0.2) / 2;
+      gauges.push({ key: 'cpu', temp: 'ctemp', label: 'CPU', x: W * 0.2, y: h * 0.5 + 6, r: big });
+      gauges.push({ key: 'gpu', temp: 'gtemp', label: 'GPU', x: W * 0.8, y: h * 0.5 + 6, r: big });
+      gauges.push({ key: 'ram', label: 'RAM', x: W * 0.5, y: h * 0.27 + 4, r: small });
+      gauges.push({ key: 'vram', label: 'VRAM', x: W * 0.5, y: h * 0.75 + 4, r: small });
+    } else {
+      var r1 = Math.min(W * 0.44, (h - 40) / 5.2), r2 = Math.min(W * 0.23, (h - 4 * r1 - 40) / 2);
+      var top = Math.max(0, (h - (4 * r1 + 2 * r2 + 36)) / 2);
+      gauges.push({ key: 'cpu', temp: 'ctemp', label: 'CPU', x: W * 0.5, y: top + r1 + 6, r: r1 });
+      gauges.push({ key: 'gpu', temp: 'gtemp', label: 'GPU', x: W * 0.5, y: top + 3 * r1 + 18, r: r1 });
+      gauges.push({ key: 'ram', label: 'RAM', x: W * 0.27, y: top + 4 * r1 + 30 + r2, r: r2 });
+      gauges.push({ key: 'vram', label: 'VRAM', x: W * 0.73, y: top + 4 * r1 + 30 + r2, r: r2 });
+    }
+    for (var i = 0; i < gauges.length; i++) gauges[i].bg = makeBackground(gauges[i]);
+    dirty = true;
+  }
+
+  // ================================================================ STYLE 1: SPEEDOMETER
+  var A0 = Math.PI * 0.75, SWEEP = Math.PI * 1.5;
+  function ang(frac) { return A0 + SWEEP * frac; }
+  function makeBackground(g) {
+    var s = Math.ceil(g.r * 2 + 20), c = document.createElement('canvas');
+    c.width = Math.round(s * dpr); c.height = Math.round(s * dpr);
+    var x = c.getContext('2d'); x.scale(dpr, dpr);
+    var cx = s / 2, cy = s / 2, R = g.r;
+    var grad = x.createRadialGradient(cx, cy, R * 0.1, cx, cy, R);
+    grad.addColorStop(0, '#0e1728'); grad.addColorStop(1, '#04070d');
+    x.fillStyle = grad; x.beginPath(); x.arc(cx, cy, R, 0, Math.PI * 2); x.fill();
+    x.lineWidth = Math.max(2, R * 0.025); x.strokeStyle = '#1c2a40';
+    x.beginPath(); x.arc(cx, cy, R - x.lineWidth / 2, 0, Math.PI * 2); x.stroke();
+    x.strokeStyle = 'rgba(255,50,50,0.55)'; x.lineWidth = R * 0.05;
+    x.beginPath(); x.arc(cx, cy, R * 0.86, ang(0.85), ang(1)); x.stroke();
+    for (var i = 0; i <= 50; i++) {
+      var f = i / 50, a = ang(f), major = (i % 5 === 0);
+      var r1 = R * (major ? 0.76 : 0.8), r2 = R * 0.86;
+      x.strokeStyle = major ? '#b8cbe6' : '#4a5a74';
+      x.lineWidth = major ? Math.max(1.5, R * 0.018) : 1;
+      x.beginPath();
+      x.moveTo(cx + Math.cos(a) * r1, cy + Math.sin(a) * r1);
+      x.lineTo(cx + Math.cos(a) * r2, cy + Math.sin(a) * r2); x.stroke();
+      if (major && (R > 70 || i % 10 === 0)) {
+        x.fillStyle = '#8fa6c8'; x.font = Math.round(R * 0.1) + 'px sans-serif';
+        x.textAlign = 'center'; x.textBaseline = 'middle';
+        x.fillText(String(i * 2), cx + Math.cos(a) * R * 0.65, cy + Math.sin(a) * R * 0.65);
+      }
+    }
+    return { canvas: c, size: s };
+  }
+  function tempOf(key) {
+    if (!stats) return null;
+    return key === 'ctemp' ? stats.cpu_temp : (stats.gpu || {}).temp;
+  }
+  function drawGauge(g) {
+    var R = g.r, cx = g.x, cy = g.y, v = shown[g.key] / 100;
+    ctx.drawImage(g.bg.canvas, cx - g.bg.size / 2, cy - g.bg.size / 2, g.bg.size, g.bg.size);
+    ctx.lineWidth = Math.max(2, R * 0.03); ctx.strokeStyle = rgba(col, 0.55);
+    ctx.beginPath(); ctx.arc(cx, cy, R - 1, 0, Math.PI * 2); ctx.stroke();
+    if (v > 0.002) {
+      ctx.lineCap = 'round';
+      ctx.strokeStyle = rgba(col, 0.18); ctx.lineWidth = R * 0.16;
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.93, ang(0), ang(v)); ctx.stroke();
+      ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = R * 0.06;
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.93, ang(0), ang(v)); ctx.stroke();
+      ctx.lineCap = 'butt';
+    }
+    if (g.temp) {
+      var t = tempOf(g.temp);
+      ctx.lineWidth = R * 0.035; ctx.strokeStyle = 'rgba(255,255,255,0.06)';
+      ctx.beginPath(); ctx.arc(cx, cy, R * 0.46, ang(0), ang(1)); ctx.stroke();
+      if (has(t)) {
+        ctx.strokeStyle = rgba(tempRGB(ramp(shown[g.temp], 55, 92)), 0.9);
+        ctx.beginPath(); ctx.arc(cx, cy, R * 0.46, ang(0), ang(ramp(shown[g.temp], 20, 105))); ctx.stroke();
+      }
+      ctx.fillStyle = '#9fb6d6'; ctx.font = Math.round(R * 0.11) + 'px sans-serif';
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillText(has(t) ? Math.round(shown[g.temp]) + '°C' : '--°C', cx, cy - R * 0.24);
+    }
+    var a = ang(v);
+    ctx.strokeStyle = '#f2f6ff'; ctx.lineWidth = Math.max(2, R * 0.022); ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(cx - Math.cos(a) * R * 0.08, cy - Math.sin(a) * R * 0.08);
+    ctx.lineTo(cx + Math.cos(a) * R * 0.84, cy + Math.sin(a) * R * 0.84); ctx.stroke();
+    ctx.lineCap = 'butt';
+    ctx.fillStyle = '#0b1220'; ctx.beginPath(); ctx.arc(cx, cy, R * 0.09, 0, Math.PI * 2); ctx.fill();
+    ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = Math.max(1.5, R * 0.02); ctx.stroke();
+    ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+    ctx.fillStyle = '#ffffff'; ctx.font = 'bold ' + Math.round(R * 0.26) + 'px sans-serif';
+    ctx.fillText(Math.round(shown[g.key]) + '%', cx, cy + R * 0.36);
+    ctx.fillStyle = rgba(col, 1); ctx.font = Math.round(R * 0.12) + 'px sans-serif';
+    ctx.fillText(g.label, cx, cy + R * 0.6);
+    var sub = subText(g.key);
+    if (sub && R > 60) {
+      ctx.fillStyle = '#7d93b3'; ctx.font = Math.round(R * 0.085) + 'px sans-serif';
+      ctx.fillText(sub, cx, cy + R * 0.74);
+    }
+  }
+  function drawSpeedo() {
+    var bg = ctx.createRadialGradient(W / 2, H * 0.45, 10, W / 2, H * 0.45, Math.max(W, H) * 0.7);
+    bg.addColorStop(0, rgba(col, 0.13)); bg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = bg; ctx.fillRect(0, 0, W, H);
+    for (var i = 0; i < gauges.length; i++) drawGauge(gauges[i]);
+  }
+
+  // ================================================================ STYLE 2: DIGITAL
+  var MONO = '"Courier New", Courier, monospace';
+  function panel(x, y, w, h, key, label, tempKey, sub) {
+    var v = shown[key];
+    ctx.fillStyle = 'rgba(255,255,255,0.035)'; ctx.fillRect(x, y, w, h);
+    ctx.strokeStyle = rgba(col, 0.35); ctx.lineWidth = 1; ctx.strokeRect(x + 0.5, y + 0.5, w - 1, h - 1);
+    // corner brackets
+    ctx.strokeStyle = rgba(col, 0.9); ctx.lineWidth = 2;
+    var c = 12;
+    ctx.beginPath(); ctx.moveTo(x, y + c); ctx.lineTo(x, y); ctx.lineTo(x + c, y);
+    ctx.moveTo(x + w - c, y + h); ctx.lineTo(x + w, y + h); ctx.lineTo(x + w, y + h - c); ctx.stroke();
+    var pad = Math.max(8, h * 0.07);
+    ctx.textBaseline = 'top'; ctx.textAlign = 'left';
+    ctx.fillStyle = rgba(col, 1); ctx.font = 'bold ' + Math.round(h * 0.1) + 'px ' + MONO;
+    ctx.fillText(label, x + pad, y + pad);
+    if (sub) { ctx.fillStyle = '#6f84a3'; ctx.font = Math.round(h * 0.075) + 'px ' + MONO;
+      ctx.fillText(sub, x + pad, y + pad + h * 0.12); }
+    // big number with ghost "888"
+    var fs = Math.round(Math.min(h * 0.42, w * 0.26));
+    ctx.font = 'bold ' + fs + 'px ' + MONO; ctx.textAlign = 'right';
+    var nx = x + w * 0.62, ny = y + h * 0.3;
+    ctx.fillStyle = 'rgba(255,255,255,0.05)'; ctx.fillText('888', nx, ny);
+    ctx.fillStyle = '#ffffff'; ctx.fillText(String(Math.round(v)), nx, ny);
+    ctx.fillStyle = rgba(col, 1); ctx.font = 'bold ' + Math.round(fs * 0.4) + 'px ' + MONO;
+    ctx.textAlign = 'left'; ctx.fillText('%', nx + 4, ny + fs * 0.5);
+    // temperature box
+    if (tempKey) {
+      var t = tempOf(tempKey), tx = x + w * 0.72, tw = w * 0.25;
+      ctx.fillStyle = 'rgba(0,0,0,0.35)'; ctx.fillRect(tx, ny, tw, fs);
+      ctx.strokeStyle = has(t) ? rgba(tempRGB(ramp(t, 55, 92)), 0.8) : 'rgba(255,255,255,0.15)';
+      ctx.strokeRect(tx + 0.5, ny + 0.5, tw - 1, fs - 1);
+      ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.fillStyle = has(t) ? rgba(tempRGB(ramp(t, 55, 92)), 1) : '#55657d';
+      ctx.font = 'bold ' + Math.round(fs * 0.42) + 'px ' + MONO;
+      ctx.fillText(has(t) ? Math.round(shown[tempKey]) + '°' : '--°', tx + tw / 2, ny + fs * 0.42);
+      ctx.font = Math.round(fs * 0.18) + 'px ' + MONO; ctx.fillStyle = '#6f84a3';
+      ctx.fillText('TEMP C', tx + tw / 2, ny + fs * 0.8);
+    }
+    // LED bar
+    var by = y + h * 0.76, bh = h * 0.08, n = 25, gap = 3, bw = (w - pad * 2 - gap * (n - 1)) / n;
+    for (var i = 0; i < n; i++) {
+      var on = (i + 0.5) / n * 100 <= v, hot = i >= n * 0.85;
+      ctx.fillStyle = on ? (hot ? 'rgba(255,60,60,0.95)' : rgba(col, 0.95)) : 'rgba(255,255,255,0.06)';
+      ctx.fillRect(x + pad + i * (bw + gap), by, bw, bh);
+    }
+    // sparkline
+    var hs = hist[key], sy = y + h * 0.9, sh = h * 0.07;
+    if (hs && hs.length > 1) {
+      ctx.strokeStyle = rgba(col, 0.6); ctx.lineWidth = 1.5; ctx.beginPath();
+      for (var j = 0; j < hs.length; j++) {
+        var px = x + pad + (w - pad * 2) * j / 59, py = sy + sh - sh * hs[j] / 100;
+        if (j === 0) ctx.moveTo(px, py); else ctx.lineTo(px, py);
+      }
+      ctx.stroke();
+    }
+  }
+  function drawDigital() {
+    // faint grid
+    ctx.strokeStyle = rgba(col, 0.05); ctx.lineWidth = 1;
+    for (var gx = 0; gx < W; gx += 24) { ctx.beginPath(); ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, H); ctx.stroke(); }
+    for (var gy = 0; gy < H; gy += 24) { ctx.beginPath(); ctx.moveTo(0, gy + 0.5); ctx.lineTo(W, gy + 0.5); ctx.stroke(); }
+    var m = 10, h = H - 54 - m, g = stats ? (stats.gpu || {}) : {};
+    var items = [['cpu', 'CPU', 'ctemp', subText('cpu')], ['gpu', 'GPU', 'gtemp', subText('gpu')],
+                 ['ram', 'RAM', null, subText('ram')], ['vram', 'VRAM', null, subText('vram')]];
+    for (var i = 0; i < 4; i++) {
+      var x, y, w, ph;
+      if (!PORT) { w = (W - m * 3) / 2; ph = (h - m) / 2; x = m + (i % 2) * (w + m); y = m + Math.floor(i / 2) * (ph + m); }
+      else { w = W - m * 2; ph = (h - m * 3) / 4; x = m; y = m + i * (ph + m); }
+      panel(x, y, w, ph, items[i][0], items[i][1], items[i][2], items[i][3]);
+    }
+  }
+
+  // ================================================================ STYLE 3: BUILD (architectural)
+  // Usage = how far each building has been built (floors poured), on a blueprint site.
+  // Temperature = scaffolding tower beside the CPU / GPU blocks.
+  var WIN_PATTERN = [1, 1, 0, 1, 1, 1, 0, 1, 1, 0, 1, 1, 1, 1, 0, 1, 0, 1, 1, 1];
+  function drawBuild() {
+    var t = (Date.now() - t0) / 1000;
+    var h = H - 54, ground = h - 76;
+    // blueprint backdrop
+    ctx.fillStyle = 'rgba(10,30,60,0.55)'; ctx.fillRect(0, 0, W, h);
+    ctx.lineWidth = 1;
+    for (var gx = 0; gx < W; gx += 20) {
+      ctx.strokeStyle = gx % 100 === 0 ? rgba(col, 0.14) : rgba(col, 0.05);
+      ctx.beginPath(); ctx.moveTo(gx + 0.5, 0); ctx.lineTo(gx + 0.5, h); ctx.stroke();
+    }
+    for (var gy = 0; gy < h; gy += 20) {
+      ctx.strokeStyle = gy % 100 === 0 ? rgba(col, 0.14) : rgba(col, 0.05);
+      ctx.beginPath(); ctx.moveTo(0, gy + 0.5); ctx.lineTo(W, gy + 0.5); ctx.stroke();
+    }
+    // title block (like a drawing sheet)
+    var tbx = W - 250; ctx.strokeStyle = rgba(col, 0.6); ctx.strokeRect(tbx + 0.5, 8.5, 240, 44);
+    ctx.fillStyle = rgba(col, 1); ctx.font = 'bold 15px ' + MONO; ctx.textAlign = 'left'; ctx.textBaseline = 'top';
+    ctx.fillText('SITE: PC VITALS', tbx + 6, 12);
+    ctx.fillStyle = '#a9bcd8'; ctx.font = '13px ' + MONO;
+    ctx.fillText('DWG A-101  SCALE 1:100%', tbx + 6, 32);
+
+    var blds = [['cpu', 'CPU', 'ctemp', 12, 1.0], ['gpu', 'GPU', 'gtemp', 12, 1.0],
+                ['ram', 'RAM', null, 8, 0.85], ['vram', 'VRAM', null, 8, 0.85]];
+    var slot = W / 4, maxH = ground - 80;
+    var cpuTop = null, cpuX = 0, cpuW = 0;
+    for (var b = 0; b < 4; b++) {
+      var key = blds[b][0], N = blds[b][3], v = shown[key] / 100;
+      var bw = Math.min(slot * 0.52, 150) * blds[b][4];
+      var bh = maxH * (N / 12);
+      var x = slot * b + (slot - bw) / 2 - (blds[b][2] ? 10 : 0), fh = bh / N;
+      // skeleton: dashed floor outlines + columns
+      ctx.strokeStyle = rgba(col, 0.35); ctx.lineWidth = 1;
+      if (ctx.setLineDash) ctx.setLineDash([4, 4]);
+      for (var f = 0; f < N; f++) {
+        var fy = ground - (f + 1) * fh;
+        ctx.strokeRect(x + 0.5, fy + 0.5, bw, fh);
+      }
+      for (var c = 1; c < 3; c++) {
+        ctx.beginPath(); ctx.moveTo(x + bw * c / 3 + 0.5, ground); ctx.lineTo(x + bw * c / 3 + 0.5, ground - bh); ctx.stroke();
+      }
+      if (ctx.setLineDash) ctx.setLineDash([]);
+      // finished floors: concrete with lit windows
+      var done = Math.floor(v * N), part = v * N - done;
+      for (var k = 0; k < done; k++) {
+        var y = ground - (k + 1) * fh;
+        ctx.fillStyle = '#4a5260'; ctx.fillRect(x, y, bw, fh);
+        ctx.fillStyle = '#9aa3b1'; ctx.fillRect(x, y, bw, Math.max(2, fh * 0.14));   // slab edge
+        var nw = 4, ww = bw / nw;
+        for (var wi = 0; wi < nw; wi++) {
+          var lit = WIN_PATTERN[(k * nw + wi + b * 3) % WIN_PATTERN.length];
+          ctx.fillStyle = lit ? rgba(col, 0.9) : 'rgba(10,15,25,0.9)';
+          ctx.fillRect(x + wi * ww + ww * 0.18, y + fh * 0.3, ww * 0.64, fh * 0.55);
+        }
+      }
+      // floor being poured: wet cement with a moving surface
+      if (done < N && part > 0.01) {
+        var y0 = ground - done * fh, ph = fh * part;
+        ctx.fillStyle = '#7b828d'; ctx.beginPath(); ctx.moveTo(x, y0);
+        for (var sx = 0; sx <= 12; sx++) {
+          var px = x + bw * sx / 12;
+          ctx.lineTo(px, y0 - ph + Math.sin(t * 3 + sx * 0.9 + b) * Math.min(2.5, ph * 0.3));
+        }
+        ctx.lineTo(x + bw, y0); ctx.closePath(); ctx.fill();
+        // formwork posts
+        ctx.strokeStyle = '#c8a050'; ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.moveTo(x + 1, y0); ctx.lineTo(x + 1, y0 - fh);
+        ctx.moveTo(x + bw - 1, y0); ctx.lineTo(x + bw - 1, y0 - fh); ctx.stroke();
+      }
+      var topY = ground - v * bh;
+      // near capacity: warning beacon on the roof
+      if (v >= 0.85 && Math.floor(t * 2) % 2 === 0) {
+        ctx.fillStyle = 'rgba(255,60,60,0.95)'; ctx.beginPath();
+        ctx.arc(x + bw / 2, topY - 6, 4, 0, Math.PI * 2); ctx.fill();
+      }
+      if (key === 'cpu') { cpuTop = topY; cpuX = x; cpuW = bw; }
+      // temperature scaffolding tower
+      if (blds[b][2]) {
+        var tv = tempOf(blds[b][2]), sxp = x + bw + 8, sw = 14, sh = bh;
+        ctx.strokeStyle = 'rgba(200,160,80,0.55)'; ctx.lineWidth = 1;
+        for (var s2 = 0; s2 < N; s2++) {
+          var sy = ground - (s2 + 1) * fh;
+          ctx.strokeRect(sxp + 0.5, sy + 0.5, sw, fh);
+          ctx.beginPath(); ctx.moveTo(sxp, sy + fh); ctx.lineTo(sxp + sw, sy); ctx.stroke();
+        }
+        if (has(tv)) {
+          var th = sh * ramp(shown[blds[b][2]], 20, 105), tc = tempRGB(ramp(shown[blds[b][2]], 55, 92));
+          ctx.fillStyle = rgba(tc, 0.75); ctx.fillRect(sxp + 3, ground - th, sw - 5, th);
+          ctx.fillStyle = rgba(tc, 1); ctx.font = 'bold 17px ' + MONO; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText(Math.round(shown[blds[b][2]]) + '°C', sxp + sw + 5, Math.min(ground - 10, ground - th + 4));
+        } else {
+          ctx.fillStyle = '#8fa6c8'; ctx.font = 'bold 15px ' + MONO; ctx.textAlign = 'left'; ctx.textBaseline = 'middle';
+          ctx.fillText('--°C', sxp + sw + 5, ground - 10);
+        }
+      }
+      // dimension line + labels under the ground
+      var dy = ground + 14;
+      ctx.strokeStyle = rgba(col, 0.8); ctx.lineWidth = 1;
+      ctx.beginPath(); ctx.moveTo(x, dy); ctx.lineTo(x + bw, dy);
+      ctx.moveTo(x, dy - 4); ctx.lineTo(x, dy + 4); ctx.moveTo(x + bw, dy - 4); ctx.lineTo(x + bw, dy + 4); ctx.stroke();
+      ctx.fillStyle = '#ffffff'; ctx.font = 'bold ' + (PORT ? 22 : 28) + 'px ' + MONO;
+      ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+      ctx.fillText(Math.round(shown[key]) + '%', x + bw / 2, dy + 6);
+      ctx.fillStyle = rgba(col, 1); ctx.font = 'bold ' + (PORT ? 13 : 16) + 'px ' + MONO;
+      ctx.fillText(blds[b][1] + ' ' + Math.min(N, Math.round(v * N)) + '/' + N + ' FL', x + bw / 2, dy + (PORT ? 32 : 38));
+    }
+    // ground line with hatch
+    ctx.strokeStyle = '#c8d6ea'; ctx.lineWidth = 2;
+    ctx.beginPath(); ctx.moveTo(0, ground + 0.5); ctx.lineTo(W, ground + 0.5); ctx.stroke();
+    ctx.strokeStyle = 'rgba(200,214,234,0.25)'; ctx.lineWidth = 1;
+    for (var hx = 0; hx < W; hx += 10) { ctx.beginPath(); ctx.moveTo(hx, ground + 1); ctx.lineTo(hx - 6, ground + 7); ctx.stroke(); }
+    // tower crane working on the CPU block
+    if (cpuTop !== null) {
+      var mx = Math.max(34, cpuX - 22), mTop = ground - maxH - 30, jibEnd = cpuX + cpuW + 70;
+      ctx.strokeStyle = rgba(col, 0.95); ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(mx, ground); ctx.lineTo(mx, mTop); ctx.moveTo(mx + 8, ground); ctx.lineTo(mx + 8, mTop); ctx.stroke();
+      ctx.lineWidth = 1;
+      for (var my = ground; my > mTop; my -= 14) {
+        ctx.beginPath(); ctx.moveTo(mx, my); ctx.lineTo(mx + 8, my - 14); ctx.stroke();
+      }
+      ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(mx - 30, mTop); ctx.lineTo(jibEnd, mTop);
+      ctx.moveTo(mx + 4, mTop - 18); ctx.lineTo(jibEnd, mTop); ctx.moveTo(mx + 4, mTop - 18); ctx.lineTo(mx - 30, mTop); ctx.stroke();
+      ctx.fillStyle = rgba(col, 0.9); ctx.fillRect(mx - 30, mTop, 14, 10);  // counterweight
+      var trolley = cpuX + cpuW * (0.5 + 0.35 * Math.sin(t * 0.6));
+      ctx.lineWidth = 1; ctx.strokeStyle = '#dfe8f5';
+      ctx.beginPath(); ctx.moveTo(trolley, mTop); ctx.lineTo(trolley, cpuTop - 16); ctx.stroke();
+      ctx.fillStyle = '#c8a050'; ctx.fillRect(trolley - 7, cpuTop - 16, 14, 10);   // cement bucket
+    }
+  }
+
+  // ---------------------------------------------------------------- shared text
+  function gb(b) { return (b / 1073741824).toFixed(1); }
+  function rate(b) {
+    if (!has(b)) return '--';
+    if (b > 1048576) return (b / 1048576).toFixed(1) + ' MB/s';
+    return Math.round(b / 1024) + ' KB/s';
+  }
+  function subText(key) {
+    if (!stats) return '';
+    var g = stats.gpu || {};
+    if (key === 'cpu') return stats.cpu_mhz ? (stats.cpu_mhz / 1000).toFixed(2) + ' GHz' : '';
+    if (key === 'gpu') return g.available ? (Math.round(g.clock || 0) + ' MHz · ' + Math.round(g.power || 0) + ' W') : 'GPU off / not found';
+    if (key === 'ram') return stats.ram_total ? gb(stats.ram_used) + ' / ' + gb(stats.ram_total) + ' GB' : '';
+    if (key === 'vram') return g.vram_total ? (g.vram_used / 1024).toFixed(1) + ' / ' + (g.vram_total / 1024).toFixed(1) + ' GB' : '';
+    return '';
+  }
+  function drawInfo() {
+    var y = H - 40, s = stats || {}, g = s.gpu || {};
+    ctx.fillStyle = 'rgba(255,255,255,0.04)'; ctx.fillRect(8, y - 10, W - 16, 46);
+    ctx.fillStyle = rgba(col, 0.8); ctx.fillRect(8, y - 10, 3, 46);
+    ctx.textAlign = 'left'; ctx.textBaseline = 'middle'; ctx.font = (style === 'build' ? '14px' : '12px') + ' sans-serif';
+    ctx.fillStyle = '#c4d6f0';
+    ctx.fillText((s.cpu_name || 'CPU') + (g.name ? '   |   ' + g.name : ''), 20, y + 3);
+    ctx.fillStyle = '#7d93b3';
+    var parts = [];
+    if (s.mode) parts.push('Mode: ' + s.mode.toUpperCase());
+    if (has(s.disk_pct)) parts.push('Disk C: ' + Math.round(s.disk_pct) + '%');
+    if (has(s.net_down)) parts.push('Net ↓ ' + rate(s.net_down) + ' ↑ ' + rate(s.net_up));
+    if (!has(s.cpu_temp)) parts.push('CPU temp: run LibreHardwareMonitor');
+    ctx.fillText(parts.join('     '), 20, y + 21);
+    if (!stats || Date.now() - lastOk > 4000) {
+      ctx.textAlign = 'right'; ctx.fillStyle = '#ff6b6b'; ctx.fillText('NO DATA FROM PC', W - 18, y + 3);
+    }
+  }
+
+  // ---------------------------------------------------------------- loop
+  var dirty = true;
+  function frame() {
+    var moving = false;
+    for (var k in target) {
+      var d = target[k] - shown[k];
+      if (Math.abs(d) > 0.05) { shown[k] += d * 0.12; moving = true; } else shown[k] = target[k];
+    }
+    for (var c = 0; c < 3; c++) {
+      var dc = colTarget[c] - col[c];
+      if (Math.abs(dc) > 0.5) { col[c] += dc * 0.03; moving = true; } else col[c] = colTarget[c];
+    }
+    if (moving || dirty || style === 'build') {
+      dirty = false;
+      ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+      ctx.fillStyle = '#03060c'; ctx.fillRect(0, 0, W, H);
+      if (style === 'digital') drawDigital();
+      else if (style === 'build') drawBuild();
+      else drawSpeedo();
+      drawInfo();
+      titleEl.style.color = rgba(col, 1);
+    }
+    raf(frame);
+  }
+
+  // ---------------------------------------------------------------- data
+  function updateColor() {
+    var s = stats || {}, g = s.gpu || {};
+    var base = PALETTE[colorMode === 'mode' ? (MODE_COLOR[s.mode] || 'blue') : colorMode];
+    // getting hot or throttling pushes any colour towards red
+    var hot = Math.max(ramp(s.cpu_temp, 85, 97), ramp(g.temp, 80, 88));
+    if (s.throttling) hot = 1;
+    colTarget = mix(base, PALETTE.red, hot);
+    var label = s.throttling ? 'THROTTLING' : (s.mode ? s.mode.toUpperCase() : '');
+    badge.style.display = label ? 'inline-block' : 'none';
+    badge.innerHTML = label;
+    badge.style.borderColor = rgba(colTarget, 0.8);
+    badge.style.color = rgba(mix(colTarget, [255, 255, 255], 0.5), 1);
+  }
+  function poll() {
+    var x = new XMLHttpRequest();
+    x.open('GET', '/stats?t=' + Date.now(), true);
+    x.timeout = 3000;
+    x.onreadystatechange = function () {
+      if (x.readyState !== 4) return;
+      if (x.status === 200) {
+        try {
+          var s = JSON.parse(x.responseText);
+          if (s.ok) {
+            stats = s; lastOk = Date.now();
+            var g = s.gpu || {};
+            target.cpu = s.cpu || 0; target.gpu = g.util || 0;
+            target.ram = s.ram_pct || 0; target.vram = g.vram_pct || 0;
+            target.ctemp = s.cpu_temp || 0; target.gtemp = g.temp || 0;
+            for (var k in hist) { hist[k].push(target[k]); if (hist[k].length > 60) hist[k].shift(); }
+          }
+        } catch (e) {}
+      }
+      updateColor(); dirty = true;
+      setTimeout(poll, 1000);
+    };
+    x.send();
+  }
+
+  // ---------------------------------------------------------------- buttons
+  function tap(el, fn) {
+    el.addEventListener('touchend', function (e) { e.preventDefault(); fn(); }, false);
+    el.addEventListener('click', fn, false);
+  }
+  function showButtons() {
+    styleBtn.innerHTML = 'STYLE: ' + STYLE_NAMES[style];
+    colorBtn.innerHTML = 'COLOR: ' + colorMode.toUpperCase();
+  }
+  tap(styleBtn, function () {
+    style = STYLES[(STYLES.indexOf(style) + 1) % STYLES.length];
+    try { localStorage.setItem('vitals_style', style); } catch (e) {}
+    showButtons(); dirty = true;
+  });
+  tap(colorBtn, function () {
+    colorMode = COLORS[(COLORS.indexOf(colorMode) + 1) % COLORS.length];
+    try { localStorage.setItem('vitals_color', colorMode); } catch (e) {}
+    showButtons(); updateColor();
+  });
+  tap(document.getElementById('home'), goHome);
+  tap(document.getElementById('full'), function () {
+    var d = TOPDOC, el = d.documentElement;
+    var isFull = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    if (isFull) {
+      var ex = d.exitFullscreen || d.webkitExitFullscreen || d.webkitCancelFullScreen;
+      if (ex) ex.call(d);
+    } else {
+      var req = el.requestFullscreen || el.webkitRequestFullscreen || el.webkitRequestFullScreen;
+      if (req) req.call(el);
+    }
+  });
+
+
+  var fullBtn = document.getElementById('full');
+  function onFs() {
+    var d = TOPDOC, f = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen;
+    fullBtn.innerHTML = f ? 'EXIT FULL' : 'FULL';
+    setTimeout(layout, 200);
+  }
+  TOPDOC.addEventListener('fullscreenchange', onFs, false);
+  TOPDOC.addEventListener('webkitfullscreenchange', onFs, false);
+  setTimeout(function () { var d = TOPDOC; var f = d.fullscreenElement || d.webkitFullscreenElement || d.webkitIsFullScreen; if (f) onFs(); }, 50);
+  window.addEventListener('resize', function () { setTimeout(layout, 150); }, false);
+  window.addEventListener('orientationchange', function () { setTimeout(layout, 300); }, false);
+  showButtons(); layout(); updateColor(); poll(); frame();
+})();
+</script>
+</body>
+</html>

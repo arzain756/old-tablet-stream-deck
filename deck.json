@@ -1,0 +1,709 @@
+{
+  "_help": "Edit any key here, save, then refresh the tablet. do = keys | text | app | open | url | lock | sleep | screens_off | mute | mic_mute | plan | multi | timer. icon = lock mic play next prev volup voldn mute shot desk task moon power monoff pen cube sun folder calc chat save rocket back grid clip timer eye globe cad image gear undo zoom.",
+  "layouts": {
+    "grid": {
+      "name": "CLASSIC GRID",
+      "pages": [
+        {
+          "name": "MAIN",
+          "keys": [
+            {
+              "label": "Lock",
+              "icon": "lock",
+              "color": "#7fb8ff",
+              "do": "lock"
+            },
+            {
+              "label": "Mic mute",
+              "icon": "mic",
+              "color": "#ff6b6b",
+              "do": "mic_mute",
+              "state": "mic_muted"
+            },
+            {
+              "label": "Play/Pause",
+              "icon": "play",
+              "color": "#3fd18a",
+              "do": "keys",
+              "keys": "playpause"
+            },
+            {
+              "label": "Vol -",
+              "icon": "voldn",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "voldown"
+            },
+            {
+              "label": "Vol +",
+              "icon": "volup",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "volup"
+            },
+            {
+              "label": "Snip",
+              "icon": "shot",
+              "color": "#ffd166",
+              "do": "keys",
+              "keys": "win+shift+s"
+            },
+            {
+              "label": "Desktop",
+              "icon": "desk",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "win+d"
+            },
+            {
+              "label": "Task Mgr",
+              "icon": "task",
+              "color": "#c792ea",
+              "do": "keys",
+              "keys": "ctrl+shift+esc"
+            },
+            {
+              "label": "Screens off",
+              "icon": "monoff",
+              "color": "#7fb8ff",
+              "do": "screens_off"
+            },
+            {
+              "label": "Sleep",
+              "icon": "moon",
+              "color": "#c792ea",
+              "do": "sleep",
+              "confirm": true
+            },
+            {
+              "label": "Photoshop",
+              "icon": "pen",
+              "color": "#ff9f43",
+              "do": "app",
+              "app": "Photoshop"
+            },
+            {
+              "label": "SketchUp",
+              "icon": "cube",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "SketchUp"
+            },
+            {
+              "label": "Lumion",
+              "icon": "sun",
+              "color": "#ffd166",
+              "do": "app",
+              "app": "Lumion"
+            },
+            {
+              "label": "Documents",
+              "icon": "folder",
+              "color": "#ffd166",
+              "do": "open",
+              "path": "~\\Documents"
+            },
+            {
+              "label": "Calculator",
+              "icon": "calc",
+              "color": "#7fb8ff",
+              "do": "app",
+              "app": "Calculator"
+            }
+          ]
+        },
+        {
+          "name": "MEDIA",
+          "keys": [
+            {
+              "label": "Previous",
+              "icon": "prev",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "prev"
+            },
+            {
+              "label": "Play/Pause",
+              "icon": "play",
+              "color": "#3fd18a",
+              "do": "keys",
+              "keys": "playpause"
+            },
+            {
+              "label": "Next",
+              "icon": "next",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "next"
+            },
+            {
+              "label": "Mute",
+              "icon": "mute",
+              "color": "#ff6b6b",
+              "do": "mute",
+              "state": "muted"
+            },
+            {
+              "label": "Mic mute",
+              "icon": "mic",
+              "color": "#ff6b6b",
+              "do": "mic_mute",
+              "state": "mic_muted"
+            },
+            {
+              "label": "Vol -",
+              "icon": "voldn",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "voldown"
+            },
+            {
+              "label": "Vol +",
+              "icon": "volup",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "volup"
+            },
+            {
+              "label": "Snip to file",
+              "icon": "shot",
+              "color": "#ffd166",
+              "do": "keys",
+              "keys": "win+printscreen"
+            },
+            {
+              "label": "Record clip",
+              "icon": "eye",
+              "color": "#ff6b6b",
+              "do": "keys",
+              "keys": "win+alt+r"
+            },
+            {
+              "label": "Spotify",
+              "icon": "play",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "Spotify"
+            },
+            {
+              "label": "YouTube",
+              "icon": "globe",
+              "color": "#ff6b6b",
+              "do": "url",
+              "url": "https://www.youtube.com"
+            },
+            {
+              "label": "Sound settings",
+              "icon": "gear",
+              "color": "#7fb8ff",
+              "do": "url",
+              "url": "ms-settings:sound"
+            }
+          ]
+        },
+        {
+          "name": "APPS",
+          "keys": [
+            {
+              "label": "Photoshop",
+              "icon": "pen",
+              "color": "#ff9f43",
+              "do": "app",
+              "app": "Photoshop"
+            },
+            {
+              "label": "SketchUp",
+              "icon": "cube",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "SketchUp"
+            },
+            {
+              "label": "Lumion",
+              "icon": "sun",
+              "color": "#ffd166",
+              "do": "app",
+              "app": "Lumion"
+            },
+            {
+              "label": "AutoCAD",
+              "icon": "cad",
+              "color": "#ff6b6b",
+              "do": "app",
+              "app": "AutoCAD"
+            },
+            {
+              "label": "Revit",
+              "icon": "grid",
+              "color": "#7fb8ff",
+              "do": "app",
+              "app": "Revit"
+            },
+            {
+              "label": "Chrome",
+              "icon": "globe",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "Chrome"
+            },
+            {
+              "label": "WhatsApp",
+              "icon": "chat",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "WhatsApp"
+            },
+            {
+              "label": "ClickUp",
+              "icon": "grid",
+              "color": "#c792ea",
+              "do": "url",
+              "url": "https://app.clickup.com"
+            },
+            {
+              "label": "Explorer",
+              "icon": "folder",
+              "color": "#ffd166",
+              "do": "keys",
+              "keys": "win+e"
+            },
+            {
+              "label": "Downloads",
+              "icon": "folder",
+              "color": "#7fb8ff",
+              "do": "open",
+              "path": "~\\Downloads"
+            },
+            {
+              "label": "Pictures",
+              "icon": "image",
+              "color": "#7fb8ff",
+              "do": "open",
+              "path": "~\\Pictures"
+            },
+            {
+              "label": "Settings",
+              "icon": "gear",
+              "color": "#7fb8ff",
+              "do": "url",
+              "url": "ms-settings:"
+            }
+          ]
+        }
+      ]
+    },
+    "pages": {
+      "name": "PAGES + STATUS",
+      "pages": [
+        {
+          "name": "SYSTEM",
+          "keys": [
+            {
+              "label": "Lock",
+              "icon": "lock",
+              "color": "#7fb8ff",
+              "do": "lock"
+            },
+            {
+              "label": "Desktop",
+              "icon": "desk",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "win+d"
+            },
+            {
+              "label": "Task Mgr",
+              "icon": "task",
+              "color": "#c792ea",
+              "do": "keys",
+              "keys": "ctrl+shift+esc"
+            },
+            {
+              "label": "Snip",
+              "icon": "shot",
+              "color": "#ffd166",
+              "do": "keys",
+              "keys": "win+shift+s"
+            },
+            {
+              "label": "Screens off",
+              "icon": "monoff",
+              "color": "#7fb8ff",
+              "do": "screens_off"
+            },
+            {
+              "label": "Quiet mode",
+              "icon": "moon",
+              "color": "#7fb8ff",
+              "do": "plan",
+              "plan": "Quiet"
+            },
+            {
+              "label": "Turbo mode",
+              "icon": "rocket",
+              "color": "#ff6b6b",
+              "do": "plan",
+              "plan": "Performance"
+            },
+            {
+              "label": "Sleep",
+              "icon": "power",
+              "color": "#c792ea",
+              "do": "sleep",
+              "confirm": true
+            }
+          ]
+        },
+        {
+          "name": "MEDIA",
+          "keys": [
+            {
+              "label": "Previous",
+              "icon": "prev",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "prev"
+            },
+            {
+              "label": "Play/Pause",
+              "icon": "play",
+              "color": "#3fd18a",
+              "do": "keys",
+              "keys": "playpause"
+            },
+            {
+              "label": "Next",
+              "icon": "next",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "next"
+            },
+            {
+              "label": "Mute",
+              "icon": "mute",
+              "color": "#ff6b6b",
+              "do": "mute",
+              "state": "muted"
+            },
+            {
+              "label": "Vol -",
+              "icon": "voldn",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "voldown"
+            },
+            {
+              "label": "Vol +",
+              "icon": "volup",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "volup"
+            },
+            {
+              "label": "Mic mute",
+              "icon": "mic",
+              "color": "#ff6b6b",
+              "do": "mic_mute",
+              "state": "mic_muted"
+            },
+            {
+              "label": "YouTube",
+              "icon": "globe",
+              "color": "#ff6b6b",
+              "do": "url",
+              "url": "https://www.youtube.com"
+            }
+          ]
+        },
+        {
+          "name": "APPS",
+          "keys": [
+            {
+              "label": "Photoshop",
+              "icon": "pen",
+              "color": "#ff9f43",
+              "do": "app",
+              "app": "Photoshop"
+            },
+            {
+              "label": "SketchUp",
+              "icon": "cube",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "SketchUp"
+            },
+            {
+              "label": "Lumion",
+              "icon": "sun",
+              "color": "#ffd166",
+              "do": "app",
+              "app": "Lumion"
+            },
+            {
+              "label": "AutoCAD",
+              "icon": "cad",
+              "color": "#ff6b6b",
+              "do": "app",
+              "app": "AutoCAD"
+            },
+            {
+              "label": "WhatsApp",
+              "icon": "chat",
+              "color": "#3fd18a",
+              "do": "app",
+              "app": "WhatsApp"
+            },
+            {
+              "label": "ClickUp",
+              "icon": "grid",
+              "color": "#c792ea",
+              "do": "url",
+              "url": "https://app.clickup.com"
+            },
+            {
+              "label": "Chrome",
+              "icon": "globe",
+              "color": "#7fb8ff",
+              "do": "app",
+              "app": "Chrome"
+            },
+            {
+              "label": "Calculator",
+              "icon": "calc",
+              "color": "#7fb8ff",
+              "do": "app",
+              "app": "Calculator"
+            }
+          ]
+        },
+        {
+          "name": "WORK",
+          "keys": [
+            {
+              "label": "Save",
+              "icon": "save",
+              "color": "#3fd18a",
+              "do": "keys",
+              "keys": "ctrl+s"
+            },
+            {
+              "label": "Undo",
+              "icon": "undo",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "ctrl+z"
+            },
+            {
+              "label": "Redo",
+              "icon": "undo",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "ctrl+y"
+            },
+            {
+              "label": "Copy",
+              "icon": "clip",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "ctrl+c"
+            },
+            {
+              "label": "Paste",
+              "icon": "clip",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "ctrl+v"
+            },
+            {
+              "label": "Pomodoro",
+              "icon": "timer",
+              "color": "#ff9f43",
+              "do": "timer",
+              "minutes": 25
+            },
+            {
+              "label": "Documents",
+              "icon": "folder",
+              "color": "#ffd166",
+              "do": "open",
+              "path": "~\\Documents"
+            },
+            {
+              "label": "Email sign-off",
+              "icon": "chat",
+              "color": "#c792ea",
+              "do": "text",
+              "text": "Best regards,\nYour Name"
+            }
+          ]
+        }
+      ]
+    },
+    "dials": {
+      "name": "KEYS + DIALS",
+      "dials": [
+        "volume",
+        "brightness",
+        "mic",
+        "zoom"
+      ],
+      "pages": [
+        {
+          "name": "MAIN",
+          "keys": [
+            {
+              "label": "Mic",
+              "icon": "mic",
+              "color": "#ff6b6b",
+              "do": "mic_mute",
+              "state": "mic_muted"
+            },
+            {
+              "label": "Play",
+              "icon": "play",
+              "color": "#3fd18a",
+              "do": "keys",
+              "keys": "playpause"
+            },
+            {
+              "label": "Prev",
+              "icon": "prev",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "prev"
+            },
+            {
+              "label": "Next",
+              "icon": "next",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "next"
+            },
+            {
+              "label": "Snip",
+              "icon": "shot",
+              "color": "#ffd166",
+              "do": "keys",
+              "keys": "win+shift+s"
+            },
+            {
+              "label": "Desktop",
+              "icon": "desk",
+              "color": "#7fb8ff",
+              "do": "keys",
+              "keys": "win+d"
+            },
+            {
+              "label": "Lock",
+              "icon": "lock",
+              "color": "#7fb8ff",
+              "do": "lock"
+            },
+            {
+              "label": "Mute",
+              "icon": "mute",
+              "color": "#ff6b6b",
+              "do": "mute",
+              "state": "muted"
+            }
+          ]
+        }
+      ]
+    },
+    "studio": {
+      "name": "ARCHITECT STUDIO",
+      "big": {
+        "label": "Render mode",
+        "icon": "rocket",
+        "color": "#ff9f43",
+        "sub": "Turbo (Performance) plan · open Lumion · mute sound",
+        "do": "multi",
+        "steps": [
+          {
+            "do": "plan",
+            "plan": "Performance"
+          },
+          {
+            "do": "app",
+            "app": "Lumion"
+          },
+          {
+            "do": "mute"
+          }
+        ]
+      },
+      "pages": [
+        {
+          "name": "STUDIO",
+          "keys": [
+            {
+              "label": "Photoshop",
+              "icon": "pen",
+              "do": "app",
+              "app": "Photoshop"
+            },
+            {
+              "label": "SketchUp",
+              "icon": "cube",
+              "do": "app",
+              "app": "SketchUp"
+            },
+            {
+              "label": "Lumion",
+              "icon": "sun",
+              "do": "app",
+              "app": "Lumion"
+            },
+            {
+              "label": "Save",
+              "icon": "save",
+              "do": "keys",
+              "keys": "ctrl+s"
+            },
+            {
+              "label": "Projects",
+              "icon": "folder",
+              "do": "open",
+              "path": "~\\Documents"
+            },
+            {
+              "label": "Sign-off",
+              "icon": "clip",
+              "do": "text",
+              "text": "Best regards,\nYour Name"
+            },
+            {
+              "label": "Pomodoro",
+              "icon": "timer",
+              "do": "timer",
+              "minutes": 25
+            },
+            {
+              "label": "Snip to file",
+              "icon": "shot",
+              "do": "keys",
+              "keys": "win+printscreen"
+            },
+            {
+              "label": "Ref images",
+              "icon": "image",
+              "do": "open",
+              "path": "~\\Pictures"
+            },
+            {
+              "label": "AutoCAD",
+              "icon": "cad",
+              "do": "app",
+              "app": "AutoCAD"
+            },
+            {
+              "label": "Screens off",
+              "icon": "monoff",
+              "do": "screens_off"
+            }
+          ]
+        }
+      ]
+    }
+  }
+}
