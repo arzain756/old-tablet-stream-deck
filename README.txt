@@ -28,7 +28,7 @@ Step 3 — Start it on the PC
 1. Open the folder and double-click Start TabletPad.bat.
 2. If Windows says *"Windows protected your PC"*, click More info → Run anyway (this appears for any downloaded file).
 3. If Windows Firewall asks, click Allow (Private networks).
-4. A black window opens and shows an address like http://192.168.X.X:8765. Keep this window open while you use TabletPad.
+4. A black window opens and shows an address like http://YOUR-PC-ADDRESS:8765 (the exact numbers are shown in the black window). Keep this window open while you use TabletPad.
 
 Step 4 — Open it on the tablet
 ------------------------------
