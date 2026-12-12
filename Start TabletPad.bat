@@ -30,6 +30,13 @@ if not defined PY (
   exit /b
 )
 %PY% --version >> startup_log.txt 2>&1
+rem Install the add-ons for PC Vitals and the volume dials if the lib folder is missing
+if not exist "%~dp0lib\psutil" (
+  %PY% -c "import psutil, pycaw" >nul 2>nul || (
+    echo Installing add-ons, one time only - please wait...
+    %PY% -m pip install --user --quiet psutil pycaw >> startup_log.txt 2>&1
+  )
+)
 rem Start LibreHardwareMonitor (for CPU temperature) if it is not already running
 set "LHM=%~dp0LibreHardwareMonitor\LibreHardwareMonitor.exe"
 if not exist "%LHM%" set "LHM=%~dp0..\LibreHardwareMonitor\LibreHardwareMonitor.exe"
